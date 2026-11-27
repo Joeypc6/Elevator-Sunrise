@@ -1,0 +1,5 @@
+/target/
+/.sunrise*/
+*.smod
+# Local working notes, not published.
+/STATUS.md

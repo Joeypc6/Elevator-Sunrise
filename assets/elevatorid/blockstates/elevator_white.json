@@ -1,0 +1,55 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "camo": "false"
+      },
+      "apply": {
+        "model": "elevatorid:block/elevator_white"
+      }
+    },
+    {
+      "when": {
+        "directional": "true",
+        "show_arrow": "true",
+        "facing": "south"
+      },
+      "apply": {
+        "model": "elevatorid:block/arrow"
+      }
+    },
+    {
+      "when": {
+        "directional": "true",
+        "show_arrow": "true",
+        "facing": "west"
+      },
+      "apply": {
+        "model": "elevatorid:block/arrow",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "directional": "true",
+        "show_arrow": "true",
+        "facing": "north"
+      },
+      "apply": {
+        "model": "elevatorid:block/arrow",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "directional": "true",
+        "show_arrow": "true",
+        "facing": "east"
+      },
+      "apply": {
+        "model": "elevatorid:block/arrow",
+        "y": 270
+      }
+    }
+  ]
+}
