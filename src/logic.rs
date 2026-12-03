@@ -1,7 +1,7 @@
 //! Camouflage, riding and the options' effects: `ElevatorBlockBase`, `ElevatorBlockEntityBase`, `ElevatorHandler` and
 //! `TeleportPacket`.
 
-use crate::{Pos, SOUND_CAMOUFLAGE, SOUND_TELEPORT, config, is_elevator, with_state};
+use crate::{Pos, SOUND_CAMOUFLAGE, SOUND_TELEPORT, Shared, config, is_elevator, with_state};
 use mod_api::text::TextStyle;
 use mod_api::*;
 
@@ -70,20 +70,17 @@ fn is_redstone_block(text: Option<&str>) -> bool {
 }
 
 /// The camouflage's signal and whether there is one, for the hooks that ask without a world.
-fn set_camo_flags(dimension: &str, pos: Pos, camo: Option<&str>) {
-    with_state(|s| {
-        let key = (dimension.to_owned(), pos);
-        if is_redstone_block(camo) {
-            s.powered.insert(key.clone());
-        } else {
-            s.powered.remove(&key);
-        }
-        if camo.is_some() {
-            s.camouflaged.insert(key);
-        } else {
-            s.camouflaged.remove(&key);
-        }
-    });
+fn set_camo_flags(shared: &mut Shared, key: (String, Pos), camo: Option<&str>) {
+    if is_redstone_block(camo) {
+        shared.powered.insert(key.clone());
+    } else {
+        shared.powered.remove(&key);
+    }
+    if camo.is_some() {
+        shared.camouflaged.insert(key);
+    } else {
+        shared.camouflaged.remove(&key);
+    }
 }
 
 fn centre(pos: Pos) -> [f64; 3] {
@@ -101,9 +98,15 @@ fn play(host: &mut dyn ServerHost, level: LevelRef, sound: &str, pos: Pos) {
 /// published, or a menu button's change).
 pub(crate) fn tick(host: &mut dyn ServerHost, pos: Pos, camo: Option<&str>) {
     let dimension = host.dimension();
-    set_camo_flags(dimension, pos, camo);
     let key = (dimension.to_owned(), pos);
-    let (shaped, refit) = with_state(|s| (s.shaped.contains(&key), s.refit.remove(&key)));
+    let (shaped, refit) = with_state(|s| {
+        let pending = (s.shaped.contains(&key), s.refit.remove(&key));
+        set_camo_flags(s, key, camo);
+        pending
+    });
+    if shaped && !refit {
+        return;
+    }
     let Some(level) = host.level(dimension) else { return };
     if refit
         && let Some(text) = camo
@@ -145,11 +148,6 @@ fn player_of(host: &dyn Host, uuid: u128) -> Option<(PlayerRef, LevelRef)> {
 
 fn block_name(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<String> {
     level.block(host, pos).and_then(|b| b.id(host)).map(str::to_owned)
-}
-
-/// Whether block-relative `boxes` cover the whole block.
-fn full_cube(boxes: &[[f64; 6]]) -> bool {
-    boxes.iter().any(|b| b[0] <= 0.0 && b[1] <= 0.0 && b[2] <= 0.0 && b[3] >= 1.0 && b[4] >= 1.0 && b[5] >= 1.0)
 }
 
 /// `ElevatorBlockEntityBase.isValidState`: not air or another elevator, drawn as a plain model (no block entity), and
@@ -260,7 +258,7 @@ fn apply_camouflage(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, text: 
     // The signal first, then the state change that tells the neighbours to look; a camouflage that swaps one block for
     // another changes no property, so the neighbours are told outright too (`setChanged`'s `updateNeighborsAt`).
     let dimension = host.dimension();
-    set_camo_flags(dimension, pos, text);
+    with_state(|s| set_camo_flags(s, (dimension.to_owned(), pos), text));
     let light = text.map_or(0, |t| emission(&*host, t));
     set_prop(host, level, pos, "light", &light.to_string());
     set_prop(host, level, pos, "camo", if text.is_some() { "true" } else { "false" });
@@ -345,14 +343,14 @@ pub(crate) fn menu_button(host: &mut dyn ServerHost, player: u128, pos: Pos, id:
 
 // ---- Going up and down (`ElevatorHandler`, `TeleportPacket`)
 
-fn elevator_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<String> {
-    block_name(host, level, pos).filter(|n| is_elevator(n))
+fn elevator_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<&str> {
+    level.block(host, pos).and_then(|block| block.id(host)).filter(|name| is_elevator(name))
 }
 
-/// `ElevatorBlockBase.isValidSpawn` for the elevator at `pos`: the `mobSpawn` option, then the camouflage's own rule
-/// (`BlockState.isValidSpawn`, vanilla's default: a sturdy top face and less than 14 light; glass, leaves, ice and the
-/// other see-through blocks refuse), or the elevator's sturdy top.
-pub(crate) fn valid_spawn_on(host: &dyn Host, level: LevelRef, pos: Pos) -> bool {
+/// `ElevatorBlockBase.isValidSpawn` for the elevator at `pos`, for a mob of `kind` (its entity type id): the `mobSpawn`
+/// option, then the camouflage's own rule (`BlockStates::is_valid_spawn`, the game's `BlockState.isValidSpawn`). A plain
+/// elevator, or a camouflage the API cannot answer for, keeps the game's `default`.
+pub(crate) fn valid_spawn_on(host: &dyn Host, level: LevelRef, pos: Pos, kind: &str, default: bool) -> bool {
     if !config::get(host).mob_spawn {
         return false;
     }
@@ -360,12 +358,7 @@ pub(crate) fn valid_spawn_on(host: &dyn Host, level: LevelRef, pos: Pos) -> bool
         return true;
     };
     let Some(state) = host.block_state_id(&camo) else { return true };
-    if see_through(split_state(&camo).0) || emission(host, &camo) >= 14 {
-        return false;
-    }
-    shape(host, level, state, pos, BlockShapeKind::Collision)
-        .iter()
-        .any(|b| b[0] <= 0.0 && b[2] <= 0.0 && b[3] >= 1.0 && b[5] >= 1.0 && b[4] >= 1.0)
+    host.block_states().is_valid_spawn(state, kind).unwrap_or(default)
 }
 
 /// Blocks that are full cubes but let light through, which vanilla doesn't count as suffocating.
@@ -374,18 +367,24 @@ fn see_through(name: &str) -> bool {
         || name == "minecraft:honey_block" || name == "minecraft:barrier" || name == "minecraft:tinted_glass"
 }
 
+/// Whether block-relative `boxes` cover the whole block.
+fn full_cube(boxes: &[[f64; 6]]) -> bool {
+    boxes.iter().any(|b| b[0] <= 0.0 && b[1] <= 0.0 && b[2] <= 0.0 && b[3] >= 1.0 && b[4] >= 1.0 && b[5] >= 1.0)
+}
+
 /// `TeleportPacket.isValidPos`: what stands above an elevator mustn't be suffocating (`BlockState.isSuffocating`): a
 /// full collision cube that blocks movement, which glass, leaves and the other see-through blocks aren't. An elevator
 /// above is one unless its camouflage makes it otherwise, as its shapes are its camouflage's. On both sides.
 fn valid_pos(host: &dyn Host, level: LevelRef, pos: Pos) -> bool {
     let above = [pos[0], pos[1] + 1, pos[2]];
     let Some(state) = level.block_state(host, above) else { return true };
-    let Some(name) = block_name(host, level, above) else { return true };
-    let name = match host.block_entity(level, above).and_then(|e| e.data(host)).as_ref().and_then(held_text) {
-        Some(camo) if is_elevator(&name) => split_state(&camo).0.to_owned(),
-        _ => name,
+    let Some(name) = level.block(host, above).and_then(|block| block.id(host)) else { return true };
+    let camo = if is_elevator(name) {
+        host.block_entity(level, above).and_then(|e| e.data(host)).as_ref().and_then(held_text)
+    } else {
+        None
     };
-    if see_through(&name) {
+    if see_through(camo.as_deref().map_or(name, |camo| split_state(camo).0)) {
         return true;
     }
     let full = |kind| full_cube(&shape(host, level, state, above, kind));
@@ -424,7 +423,7 @@ fn destination(host: &dyn Host, level: LevelRef, from: Pos, step: i32) -> Option
     let y = next_elevator_y(from[1], step, config.range, |y| {
         let to = [from[0], y, from[2]];
         elevator_at(host, level, to).is_some_and(|to_block| {
-            valid_pos(host, level, to) && (!config.same_color || colour(&from_block) == colour(&to_block))
+            valid_pos(host, level, to) && (!config.same_color || colour(from_block) == colour(to_block))
         })
     })?;
     Some([from[0], y, from[2]])
@@ -434,9 +433,9 @@ fn destination(host: &dyn Host, level: LevelRef, from: Pos, step: i32) -> Option
 /// stands on and the direction; the server does the rest.
 pub(crate) fn client_tick(host: &mut dyn ClientHost) {
     let playing = host.playing() && host.local_player().is_some();
-    let sneak = playing && with_state(|s| held(host, &mut s.sneak_key, "key.sneak"));
-    let jump = playing && with_state(|s| held(host, &mut s.jump_key, "key.jump"));
     let (sneak_press, jump_press) = with_state(|s| {
+        let sneak = playing && held(host, &mut s.sneak_key, "key.sneak");
+        let jump = playing && held(host, &mut s.jump_key, "key.jump");
         let pressed = (sneak && !s.last_sneak, jump && !s.last_jump);
         s.last_sneak = sneak;
         s.last_jump = jump;
@@ -566,8 +565,10 @@ fn teleport(host: &mut dyn ServerHost, uuid: u128, from: Pos, step: i32) {
     let pitch = if reset { 0.0 } else { rotation[1] };
     if entity.teleport_to(host, [x, y, z], Some([yaw, pitch])) {
         // `setDeltaMovement(getDeltaMovement().multiply(1, 0, 1))`.
-        if let Some(v) = entity.velocity(&*host) {
-            let _ = entity.set_velocity(host, [v[0], 0.0, v[2]]);
+        if let Some(v) = entity.delta_movement(&*host)
+            && entity.set_delta_movement(host, [v[0], 0.0, v[2]]).is_ok()
+        {
+            let _ = entity.sync_velocity(host);
         }
         play(host, level, SOUND_TELEPORT, to);
     }

@@ -1,13 +1,23 @@
 # Elevator for Sunrise
 
+![Elevator mod icon](docs/site/icon.png)
+
+![Coloured, directional and camouflaged elevators on a stone platform](docs/site/1-elevators.jpg)
+
 Elevator 1.16.6 (VsnGamer, MIT) as a native [Sunrise](https://playsunrise.net) mod (Minecraft Java 26.3): Hooks and
 Parts only, no mixins and no `[[inject]]`. It moved from the Horizon port (`Joeypc6/Elevator-Horizon`, then the
 arismoko/horizon fork) on 2026-11-26. Its logic was checked against the decompiled 1.16.6 jar
 and the Horizon port.
 The textures, models, sounds, recipes and language files are the original mod's.
 
-Pinned to Sunrise Dev 2026-11-26, commit `ba1f24e4ad41246b558230aa665539dc768b1287` (`sunrise-mod.toml`). Optional
-dependency: GuideME (`^0.1`), which draws the W guide and the `/elevatorid` commands menu.
+## Release compatibility
+
+- Stable `v1.16.11` targets Sunrise Dev `ba1f24e`.
+- Alpha `v1.16.12-alpha.1` targets Sunrise Dev `814d486`. The standalone build passed 19 of 19 in-game checks.
+  Average frame and tick deltas met the 0.1 ms budget in one matched run. The first ride coincided with an
+  11.800 ms server wall tick, mostly in LAN packet handling. Hitch attribution is unresolved.
+- GuideME (`^0.1`) is optional. The combined W-guide check on `814d486` remains unverified because the Windows
+  launcher rejected the combined native build during built-in JEI dependency verification.
 
 ## Layout
 
@@ -48,8 +58,8 @@ unit tests, `cargo sunrise-mod build` packs `target/sunrise-mod/elevatorid.smod`
 - A camouflage follows its neighbours (`updateShape`: a fence camouflage connects) one tick after they change, not in
   the same update: the `update_shape` hook's level is read-only, so the block entity's tick fits it
   (`LevelRef::update_from_neighbour_shapes`).
-- Whether the block above bars a ride (`isSuffocating`) and whether mobs may spawn on a camouflage (`isValidSpawn`)
-  are worked out from shapes and a list of see-through blocks: the API has no query for either (filed as sunrise#6035).
+- Whether the block above bars a ride (`isSuffocating`) is worked out from shapes and a list of see-through blocks.
+  Whether mobs may spawn on a camouflage reads `BlockStates::is_valid_spawn` for the mob's type (sunrise#6312).
 
 ## Authors
 

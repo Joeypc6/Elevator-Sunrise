@@ -134,13 +134,13 @@ impl Hooks for Mod {
 
     fn mob_spawn_placement_check(&self, host: &dyn Host, event: &mut MobSpawnPlacementCheckEvent<'_>) {
         // ElevatorBlockBase.isValidSpawn: off, nothing spawns on an elevator; on, a camouflaged one answers as its
-        // camouflage would.
+        // camouflage would (BlockStates::is_valid_spawn for this mob's type).
         let below = [event.pos.x, event.pos.y - 1, event.pos.z];
         let on_elevator = event
             .level
             .block(host, below)
             .is_some_and(|block| block.id(host).is_some_and(is_elevator));
-        if on_elevator && !logic::valid_spawn_on(host, event.level, below) {
+        if on_elevator && !logic::valid_spawn_on(host, event.level, below, event.kind, event.default_result) {
             *event.result = SpawnCheck::Fail;
         }
     }

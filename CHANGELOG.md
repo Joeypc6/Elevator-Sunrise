@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.16.12-alpha.1
+
+- Targets Sunrise Dev `814d486` and its matching SDK.
+- Mob spawning on a camouflaged elevator asks `BlockStates::is_valid_spawn` for the mob's type, as the game does.
+- Reduces shared-state locking, skips unnecessary idle level lookups and avoids allocating block IDs during ride searches.
+- Standalone gameplay passed 19 of 19 checks. One matched benchmark met the average frame and tick budgets.
+  The first ride coincided with an 11.800 ms server wall tick, mostly in LAN packet handling. Hitch attribution is unresolved.
+- The combined W-guide check remains unverified because Windows launcher dependency verification rejected the build.
+
 ## 1.16.11 (2026-11-27)
 
 First Sunrise release, from the Horizon port (1.16.10).
