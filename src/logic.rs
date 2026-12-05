@@ -130,13 +130,7 @@ fn fitted_text(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, text: &str)
     if fitted == state { Some(text.to_owned()) } else { host.block_state_string(fitted) }
 }
 
-/// The block entity renderer: the camouflage, drawn as that block's model where the elevator stands. The elevator's
-/// own model leaves itself out while camouflaged (its blockstate's `camo=false` part); its arrow stays in the chunk.
-pub(crate) fn submit(host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-    let Some(text) = held_text(event.entity.nbt()) else { return };
-    let Some(state) = host.block_state_id(&text) else { return };
-    event.draw.block(state);
-}
+// ---- Drawing the camouflage and its particles (`camo.rs`)
 
 // ---- Using the block (`ElevatorBlockBase.useItemOn`)
 
@@ -150,15 +144,19 @@ fn block_name(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<String> {
     level.block(host, pos).and_then(|b| b.id(host)).map(str::to_owned)
 }
 
-/// `ElevatorBlockEntityBase.isValidState`: not air or another elevator, drawn as a plain model (no block entity), and
-/// with a collision box.
+/// The blocks whose render shape is `INVISIBLE` in 26.3 (and the moving piston), which `isValidState` refuses.
+const INVISIBLE: [&str; 11] = [
+    "minecraft:air", "minecraft:cave_air", "minecraft:void_air", "minecraft:barrier", "minecraft:light",
+    "minecraft:structure_void", "minecraft:water", "minecraft:lava", "minecraft:bubble_column", "minecraft:end_portal",
+    "minecraft:end_gateway",
+];
+
+/// `ElevatorBlockEntityBase.isValidState`: not air or another elevator, of render shape `MODEL` (a furnace or a chest
+/// is), and with a collision box.
 fn valid_camouflage(host: &dyn Host, level: LevelRef, state: BlockState, pos: Pos) -> bool {
     let Some(text) = host.block_state_string(state) else { return false };
     let name = split_state(&text).0;
-    if is_elevator(name) || matches!(name, "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air") {
-        return false;
-    }
-    if host.block_states().has_block_entity(state) != Some(false) {
+    if is_elevator(name) || INVISIBLE.contains(&name) || name == "minecraft:moving_piston" {
         return false;
     }
     !shape(host, level, state, pos, BlockShapeKind::Collision).is_empty()
@@ -361,34 +359,23 @@ pub(crate) fn valid_spawn_on(host: &dyn Host, level: LevelRef, pos: Pos, kind: &
     host.block_states().is_valid_spawn(state, kind).unwrap_or(default)
 }
 
-/// Blocks that are full cubes but let light through, which vanilla doesn't count as suffocating.
-fn see_through(name: &str) -> bool {
-    name.ends_with("glass") || name.ends_with("_leaves") || name.ends_with("ice") || name == "minecraft:slime_block"
-        || name == "minecraft:honey_block" || name == "minecraft:barrier" || name == "minecraft:tinted_glass"
-}
-
 /// Whether block-relative `boxes` cover the whole block.
 fn full_cube(boxes: &[[f64; 6]]) -> bool {
     boxes.iter().any(|b| b[0] <= 0.0 && b[1] <= 0.0 && b[2] <= 0.0 && b[3] >= 1.0 && b[4] >= 1.0 && b[5] >= 1.0)
 }
 
-/// `TeleportPacket.isValidPos`: what stands above an elevator mustn't be suffocating (`BlockState.isSuffocating`): a
-/// full collision cube that blocks movement, which glass, leaves and the other see-through blocks aren't. An elevator
-/// above is one unless its camouflage makes it otherwise, as its shapes are its camouflage's. On both sides.
+/// `TeleportPacket.isValidPos`: what stands above an elevator mustn't be suffocating (`BlockState.isSuffocating`). An
+/// elevator above suffocates when its collision shape (its camouflage's) is a full cube, whatever the camouflage is made
+/// of: Java keeps the default rule and asks `isCollisionShapeFullBlock` of the held state. Any other block answers as
+/// the game does; shapes decide the few states whose answer needs a position.
 fn valid_pos(host: &dyn Host, level: LevelRef, pos: Pos) -> bool {
     let above = [pos[0], pos[1] + 1, pos[2]];
     let Some(state) = level.block_state(host, above) else { return true };
-    let Some(name) = level.block(host, above).and_then(|block| block.id(host)) else { return true };
-    let camo = if is_elevator(name) {
-        host.block_entity(level, above).and_then(|e| e.data(host)).as_ref().and_then(held_text)
-    } else {
-        None
-    };
-    if see_through(camo.as_deref().map_or(name, |camo| split_state(camo).0)) {
-        return true;
+    let full = || full_cube(&shape(host, level, state, above, BlockShapeKind::Collision));
+    if elevator_at(host, level, above).is_some() {
+        return !full();
     }
-    let full = |kind| full_cube(&shape(host, level, state, above, kind));
-    !(full(BlockShapeKind::Collision) && full(BlockShapeKind::Outline))
+    !host.block_states().is_suffocating(state).unwrap_or_else(full)
 }
 
 fn colour(block: &str) -> &str {
@@ -577,6 +564,14 @@ fn teleport(host: &mut dyn ServerHost, uuid: u128, from: Pos, step: i32) {
 #[cfg(test)]
 mod tests {
     use super::{next_elevator_y, origin_near, progress_points, split_state};
+
+    #[test]
+    fn dye_map_colours_match_the_declarations() {
+        assert_eq!(crate::dye_map_color("elevatorid:elevator_white[camo=false]"), Some(8));
+        assert_eq!(crate::dye_map_color("elevatorid:elevator_orange"), Some(15));
+        assert_eq!(crate::dye_map_color("elevatorid:elevator_black"), Some(29));
+        assert_eq!(crate::dye_map_color("minecraft:stone"), None);
+    }
 
     #[test]
     fn experience_progress_is_in_points() {

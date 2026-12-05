@@ -19,7 +19,7 @@ cmd() { c command "$*" >/dev/null; }
 # The player's feet y, to 2 decimals.
 feet() { c state | python -c "import sys,json; d=json.load(sys.stdin); p=d.get('player',d).get('position'); print('%.2f' % (p[1] if isinstance(p,list) else p['y']))" | tr -d '\r'; }
 near() { python -c "import sys; sys.exit(0 if abs(float('$2')-float('$3'))<=${4:-0.1} else 1)" && { pass=$((pass+1)); echo "PASS $1 ($2)"; } || { fail=$((fail+1)); echo "FAIL $1: y $2, want $3"; }; }
-on() { c tp $X.5 $(($1+1)) $Z.5 >/dev/null; c wait 10 >/dev/null; }
+on() { cmd "tp @s $X.5 $(($1+1)) $Z.5"; c wait 10 >/dev/null; }
 jump() { c key space down >/dev/null; c wait 3 >/dev/null; c key space up >/dev/null; c wait 10 >/dev/null; }
 sneak() { c key shift down >/dev/null; c wait 3 >/dev/null; c key shift up >/dev/null; c wait 10 >/dev/null; }
 hold_item() { cmd "item replace entity @p weapon.mainhand with $1"; c wait 4 >/dev/null; }
@@ -28,6 +28,7 @@ echo "== setup (day, peaceful, an empty column)"
 c wait-ready >/dev/null
 for k in "time set day" "gamerule advance_time false" "weather clear" "difficulty peaceful" "effect give @s minecraft:instant_health 1 10" "gamemode creative"; do cmd "$k"; done
 cmd "forceload add $((X-4)) $((Z-4)) $((X+4)) $((Z+4))"
+cmd "tp @s $X.5 $((Y+1)) $Z.5"; c wait 60 >/dev/null
 cmd "fill $((X-3)) $((Y-1)) $((Z-3)) $((X+3)) $((Y+20)) $((Z+3)) air"
 cmd "fill $((X-3)) $((Y-1)) $((Z-3)) $((X+3)) $((Y-1)) $((Z+3)) stone"
 cmd "setblock $X $Y $Z elevatorid:elevator_white"
@@ -55,6 +56,20 @@ near "skips the blocked one" "$(feet)" "$((Y+11))"
 cmd "setblock $X $((Y+6)) $Z glass"
 sneak
 near "glass on top doesn't bar it" "$(feet)" "$((Y+6)).0" 0.1
+cmd "setblock $X $((Y+6)) $Z packed_ice"
+on $Y; jump
+near "packed ice on top bars it" "$(feet)" "$((Y+11))"
+cmd "setblock $X $((Y+6)) $Z air"
+# An elevator on top, camouflaged as glass: its full collision cube bars the one below.
+cmd "gamemode creative"
+cmd "setblock $X $((Y+6)) $Z elevatorid:elevator_white"
+hold_item "minecraft:glass"
+c tp $((X+2)).5 $((Y+5)) $Z.5 >/dev/null; c wait 5 >/dev/null
+c interact $X $((Y+6)) $Z east >/dev/null; c wait 5 >/dev/null
+check "glass camouflage applied on top" "$(c command "data get block $X $((Y+6)) $Z held_id")" "glass"
+cmd "gamemode survival"
+on $Y; jump
+near "a glass-camouflaged elevator on top bars it" "$(feet)" "$((Y+7))"
 cmd "setblock $X $((Y+6)) $Z air"
 
 echo "== 3 camouflage: a slab makes a half-height elevator you arrive on"
@@ -104,6 +119,36 @@ check "a fence put beside it later: joins south too" "$(c command "data get bloc
 shot camo_fence
 cmd "setblock $((X-1)) $((Y+5)) $Z air"; cmd "setblock $X $((Y+5)) $((Z+1)) air"
 fi
+
+echo "== 5c looks: grass, leaves and stained glass camouflage (screenshot beside the real blocks)"
+cmd "gamemode creative"
+LX=$((X+20))
+cmd "forceload add $((LX-6)) $((Z-6)) $((LX+6)) $((Z+6))"; c wait 40 >/dev/null
+cmd "fill $((LX-6)) $((Y-1)) $((Z-6)) $((LX+6)) $((Y-1)) $((Z+6)) stone"
+c tp $LX.5 $Y $Z.5 >/dev/null; c wait 20 >/dev/null
+for pair in "-4 grass_block" "0 oak_leaves" "4 red_stained_glass"; do
+  set -- $pair
+  cmd "setblock $((LX+$1)) $Y $((Z-2)) elevatorid:elevator_white"
+  hold_item "minecraft:$2"
+  c tp $((LX+$1)).5 $Y $((Z-1)).5 >/dev/null; c wait 5 >/dev/null
+  c interact $((LX+$1)) $Y $((Z-2)) up >/dev/null; c wait 5 >/dev/null
+  check "$2 camouflage applied" "$(c command "data get block $((LX+$1)) $Y $((Z-2)) held_id")" "$2"
+done
+# The real block beside each.
+cmd "setblock $((LX-3)) $Y $((Z-2)) grass_block"; cmd "setblock $((LX+1)) $Y $((Z-2)) oak_leaves[persistent=true]"
+cmd "setblock $((LX+3)) $Y $((Z-2)) red_stained_glass"
+cmd "item replace entity @p weapon.mainhand with air"
+cmd "tp @s $LX.5 $((Y+1)) $((Z+3)).5 facing $LX.5 $Y.5 $((Z-2)).5"; c wait 260 >/dev/null
+shot camo_tint
+
+echo "== 5d the camouflage's particles when it breaks (screenshot)"
+cmd "setblock $LX $Y $((Z-2)) air"; cmd "setblock $LX $Y $((Z-2)) elevatorid:elevator_white"
+hold_item "minecraft:redstone_block"; c tp $LX.5 $Y $((Z-1)).5 >/dev/null; c wait 5 >/dev/null
+c interact $LX $Y $((Z-2)) up >/dev/null; c wait 6 >/dev/null
+cmd "item replace entity @p weapon.mainhand with air"
+cmd "tp @s $LX.5 $Y $((Z+1)).5 facing $LX.5 $Y.5 $((Z-2)).5"; c wait 220 >/dev/null
+cmd "setblock $LX $Y $((Z-2)) air destroy"; c wait 2 >/dev/null
+shot camo_particles
 
 echo "== 6 the options screen opens with an empty hand"
 cmd "item replace entity @p weapon.mainhand with air"

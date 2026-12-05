@@ -12,12 +12,10 @@ The textures, models, sounds, recipes and language files are the original mod's.
 
 ## Release compatibility
 
-- Stable `v1.16.11` targets Sunrise Dev `ba1f24e`.
-- Alpha `v1.16.12-alpha.1` targets Sunrise Dev `814d486`. The standalone build passed 19 of 19 in-game checks.
-  Average frame and tick deltas met the 0.1 ms budget in one matched run. The first ride coincided with an
-  11.800 ms server wall tick, mostly in LAN packet handling. Hitch attribution is unresolved.
-- GuideME (`^0.1`) is optional. The combined W-guide check on `814d486` remains unverified because the Windows
-  launcher rejected the combined native build during built-in JEI dependency verification.
+- `v1.16.12` targets Sunrise Dev `814d486`. Its parity audit (`PARITY.md`) finds 49 of 54 features the same as Java
+  (91%), from scripted in-game tests on Windows.
+- `v1.16.11` targets Sunrise Dev `ba1f24e`.
+- GuideME (`^0.1`) is optional: it draws the W guide and the `/elevatorid` commands menu.
 
 ## Layout
 
@@ -25,6 +23,7 @@ The textures, models, sounds, recipes and language files are the original mod's.
   - `lib.rs`: hooks and Parts (the elevator block and block entity, the options menu), the teleport payload.
   - `logic.rs`: `ElevatorBlockBase`, `ElevatorBlockEntityBase`, `ElevatorHandler`, `TeleportPacket`: camouflage
     (state, shapes, light, signal), riding, the options' buttons.
+  - `camo.rs`: `ElevatorBakedModel`, `ColorCamoElevator`: drawing the camouflage and its particles.
   - `screen.rs`: `ElevatorScreen` (the options), drawn and clicked on the client.
   - `config.rs`: `config/elevatorid-common.toml`, the Java mod's keys. `commands_menu.rs`: `/elevatorid`.
 - `assets/`, `data/` (content under `data/elevatorid/sunrise/`): generated from the jar by
@@ -53,13 +52,14 @@ unit tests, `cargo sunrise-mod build` packs `target/sunrise-mod/elevatorid.smod`
 
 ## Differences from the Java mod
 
-- The camouflage is drawn by the block entity renderer, not baked into the chunk mesh: no ambient occlusion, no face
-  culling against neighbours, and tints are the block's default ones (grass and leaves aren't biome-tinted).
+- The camouflage is drawn by the block entity renderer, not baked into the chunk mesh: no ambient occlusion and no
+  face culling against neighbours. Grass and the leaves of the seven tinted trees take the biome's colour; other
+  tinted blocks keep their default one.
+- Sprint and landing particles over a camouflage appear one tick late.
 - A camouflage follows its neighbours (`updateShape`: a fence camouflage connects) one tick after they change, not in
   the same update: the `update_shape` hook's level is read-only, so the block entity's tick fits it
   (`LevelRef::update_from_neighbour_shapes`).
-- Whether the block above bars a ride (`isSuffocating`) is worked out from shapes and a list of see-through blocks.
-  Whether mobs may spawn on a camouflage reads `BlockStates::is_valid_spawn` for the mob's type (sunrise#6312).
+- Whether mobs may spawn on a camouflage reads `BlockStates::is_valid_spawn` for the mob's type (sunrise#6312).
 
 ## Authors
 

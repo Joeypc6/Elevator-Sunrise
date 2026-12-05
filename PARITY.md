@@ -2,8 +2,8 @@
 
 **Parity: 91%** (49 of 54 features the same). Audited 2026-12-05.
 
-Original: Elevator 1.16.6 by VsnGamer (Fabric, Minecraft 26.3). Port: source after release v1.16.12-alpha.1 (commit 9a87520), Sunrise Dev 814d486.
-Statuses describe that source. Evidence is from scripted offscreen tests on the Windows PC, 2026-12-05.
+Original: Elevator 1.16.6 by VsnGamer (Fabric, Minecraft 26.3). Port: v1.16.12, Sunrise Dev 814d486.
+Statuses describe that release. Evidence is from scripted offscreen tests on the Windows PC, 2026-12-05.
 
 The original has no JEI, Jade or guide integration, no commands and no world generation. The port's own GuideME pages
 and `/elevatorid` menu are extras and are not counted.

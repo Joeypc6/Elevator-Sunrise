@@ -9,17 +9,18 @@
 //! - the server's payload handler checks the origin and finds the destination itself, so a modified client can't go
 //!   further or skip one; it charges XP and teleports;
 //! - the block entity keeps the camouflage (`held_id`, as the Java mod saves it); its renderer draws it
-//!   (`block_entity_submit`) and `use_item_on` sets and clears it;
+//!   (`block_entity_submit`, `camo.rs`, with its particles) and `use_item_on` sets and clears it;
 //! - the options screen is the menu's client screen (`register_menu_screen`), its buttons the menu's Part
 //!   (`menu_button`).
 
+mod camo;
 mod commands_menu;
 mod config;
 mod logic;
 mod screen;
 
 use mod_api::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub(crate) const PREFIX: &str = "elevatorid:elevator_";
@@ -69,6 +70,12 @@ pub(crate) struct Shared {
     /// Client: the sneak and jump mappings, resolved on first use.
     pub sneak_key: Option<VanillaKeyMappingRef>,
     pub jump_key: Option<VanillaKeyMappingRef>,
+    /// Client: the camouflage last drawn at each position.
+    pub drawn: HashMap<Pos, BlockState>,
+    /// Client: the tinted camouflages' standalone models.
+    pub models: HashMap<&'static str, ModelRef>,
+    /// Client: the camouflage particles to spawn next tick: state, elevator, position, velocity.
+    pub bits: Vec<(BlockState, Pos, [f64; 3], [f64; 3])>,
 }
 
 pub(crate) static STATE: Mutex<Option<Shared>> = Mutex::new(None);
@@ -97,6 +104,7 @@ impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         // `/<ns>` commands menu: the client's side of its channel.
         commands_menu::register_payload(r);
+        let _ = camo::BLOCK_PARTICLE.set(r.particle_key("minecraft:block"));
         let blocks: Vec<String> = COLOURS.iter().map(|c| format!("{PREFIX}{c}")).collect();
         let names: Vec<&str> = blocks.iter().map(String::as_str).collect();
         // The tick keeps the redstone-block signal and the published shapes: the server's only.
@@ -130,6 +138,20 @@ impl Hooks for Mod {
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
         logic::client_tick(host);
+        camo::tick(host);
+    }
+
+    fn standalone_models(&self, _cx: &RegistrationContext, event: &mut StandaloneModelsEvent<'_>) {
+        for name in camo::TINTED {
+            event.register_model(format!("minecraft:block/{name}"));
+        }
+    }
+
+    fn client_particle_add(&self, event: &mut ClientParticleAddEvent<'_>) -> Flow {
+        match &event.options.block {
+            Some((sprite, _)) if camo::replace_particle(sprite, *event.pos, *event.velocity) => Flow::Cancel,
+            _ => Flow::Continue,
+        }
     }
 
     fn mob_spawn_placement_check(&self, host: &dyn Host, event: &mut MobSpawnPlacementCheckEvent<'_>) {
@@ -146,6 +168,17 @@ impl Hooks for Mod {
     }
 }
 
+/// The `MapColor` id of `elevatorid:elevator_<dye>`, as `tools/make_fork_content.py` declares it.
+fn dye_map_color(text: &str) -> Option<u8> {
+    const DYES: [&str; 16] = [
+        "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple",
+        "blue", "brown", "green", "red", "black",
+    ];
+    let name = text.split('[').next()?.strip_prefix(PREFIX)?;
+    let i = DYES.iter().position(|d| *d == name)?;
+    Some(if i == 0 { 8 } else { 14 + i as u8 })
+}
+
 #[mod_api::sunrise_part]
 impl BlockPart for Elevator {
     /// `useItemOn`: `SUCCESS` on the client (the hand swings and nothing is placed), the server decides.
@@ -160,6 +193,24 @@ impl BlockPart for Elevator {
         match side {
             HostSide::Server(host) => logic::use_without_item(host, event.click),
             _ => Some(InteractionResult::Success),
+        }
+    }
+
+    fn add_destroy_effects(&self, host: &mut dyn ClientHost, event: &mut AddDestroyEffectsEvent<'_>) -> Flow {
+        let pos = [event.pos.x, event.pos.y, event.pos.z];
+        if camo::destroy_effects(host, event.level, pos) { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn add_hit_effects(&self, host: &mut dyn ClientHost, event: &mut AddHitEffectsEvent<'_>) -> Flow {
+        let pos = [event.pos.x, event.pos.y, event.pos.z];
+        if camo::hit_effects(host, event.level, pos, event.face, event.random) { Flow::Cancel } else { Flow::Continue }
+    }
+
+    /// `MapColor` by dye, as the Java blocks declare it. The declaration's `map_color` doesn't reach the map on Dev
+    /// 814d486 (the map shows nothing there), so the colour is answered here.
+    fn map_color(&self, host: &dyn Host, event: &mut MapColorEvent) {
+        if let Some(colour) = host.block_state_string(event.state).as_deref().and_then(|t| dye_map_color(t)) {
+            event.color = colour;
         }
     }
 
@@ -216,7 +267,7 @@ impl BlockEntityPart for Elevator {
     }
 
     fn block_entity_submit(&self, host: &dyn ClientHost, event: &mut BlockEntitySubmitEvent<'_>) {
-        logic::submit(host, event);
+        camo::submit(host, event);
     }
 
 }

@@ -1,6 +1,6 @@
 id = "elevatorid"
 name = "Elevator"
-version = "1.16.12-alpha.1"
+version = "1.16.12"
 description = "Elevators: jump to go up, sneak to go down. A port of Elevator (VsnGamer, MIT) to Sunrise's mod API."
 authors = ["Sunrise port: Joeypc6", "VsnGamer"]
 api = "0.2"

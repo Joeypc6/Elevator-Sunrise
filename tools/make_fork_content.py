@@ -35,10 +35,15 @@ GUIDE = os.path.join(ROOT, "assets", "elevatorid", "ae2guide")
 KEEP = ["_de_de", "_es_es"]
 
 
-def block_declaration():
+# Each dye colour's map colour id (`DyeColor.getMapColor`), as the Java block's `mapColor(dye)`.
+MAP_COLOURS = {c: n for c, n in zip("white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black".split(), [8, *range(15, 30)])}
+
+
+def block_declaration(colour):
     decl = make_content.block_declaration()
     decl["template"] = "minecraft:white_wool"
     decl["properties"]["occludes"] = False
+    decl["properties"]["map_color"] = MAP_COLOURS[colour]
     decl["state_light"] = {"properties": ["light"], "values": {str(n): n for n in range(16)}, "default": 0}
     decl["shapes_from_block_entity"] = True
     return decl
@@ -68,7 +73,7 @@ def main(jar):
                 pool["conditions"] = conditions
         files[name] = json.dumps(table, indent=1).encode()
     for colour in make_content.COLOURS:
-        files[f"data/{make_content.ID}/horizon/block/elevator_{colour}.json"] = json.dumps(block_declaration(), indent=2).encode()
+        files[f"data/{make_content.ID}/horizon/block/elevator_{colour}.json"] = json.dumps(block_declaration(colour), indent=2).encode()
     # The W guide is the shared GuideME mod's (../guide-fork), as every fork port's: its pages are client assets.
     for name in [n for n in files if n.startswith(f"data/{make_content.ID}/ae2guide/")]:
         files["assets/" + name[len("data/"):]] = files.pop(name)

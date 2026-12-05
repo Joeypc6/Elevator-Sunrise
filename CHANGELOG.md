@@ -1,13 +1,21 @@
 # Changelog
 
-## 1.16.12-alpha.1
+## 1.16.12 (2026-12-05)
 
-- Targets Sunrise Dev `814d486` and its matching SDK.
+For Sunrise Dev `814d486`. Parity audit 91% (49 of 54 features the same as Java).
+
+- Packed ice, blue ice and other solid blocks the see-through name list wrongly passed now bar a ride: the block
+  above answers `BlockStates::is_suffocating`.
+- An elevator above bars a ride when its collision shape is a full cube, whatever its camouflage is made of (glass,
+  leaves), as in Java.
+- The mining crack is drawn over a camouflage.
+- Grass and leaf camouflages take the biome's colour.
+- Furnaces, barrels and other blocks with a block entity can be camouflages, as in Java. One drawn only by its own
+  renderer (a chest) leaves the elevator unseen, as in Java.
+- Breaking, mining, sprinting and landing on a camouflaged elevator throw the camouflage's particles.
+- Elevators show their dye's colour on maps (answered by a `map_color` part: the declared colour does not reach maps
+  on Dev 814d486).
 - Mob spawning on a camouflaged elevator asks `BlockStates::is_valid_spawn` for the mob's type, as the game does.
-- Reduces shared-state locking, skips unnecessary idle level lookups and avoids allocating block IDs during ride searches.
-- Standalone gameplay passed 19 of 19 checks. One matched benchmark met the average frame and tick budgets.
-  The first ride coincided with an 11.800 ms server wall tick, mostly in LAN packet handling. Hitch attribution is unresolved.
-- The combined W-guide check remains unverified because Windows launcher dependency verification rejected the build.
 
 ## 1.16.11 (2026-11-27)
 
