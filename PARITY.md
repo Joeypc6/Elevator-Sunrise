@@ -13,7 +13,7 @@ Same: 49 | Differs: 1 | Missing: 0 | Engine-blocked: 3 | Untested: 1
 | Area | Feature | Status | Evidence or difference |
 |---|---|---|---|
 | Blocks | 16 coloured elevator blocks and items: names, textures, models | Same | PC tests 2026-11-27 to 2026-12-05 |
-| Blocks | Map colour of each dye | Same | a map over the 16 shows each dye colour (`map_color` part; the declared value does not reach maps on 814d486), screenshot map_colours, PC test 2026-12-05 (commit 9a87520, tests/ingame.sh, tests/audit.sh, tests/evidence.sh) |
+| Blocks | Map colour of each dye | Same | a map over the 16 shows each dye colour (`map_color` part; the declared value does not reach maps on 814d486: [sunrise#8080](https://github.com/sunrise-org/sunrise/issues/8080)), screenshot map_colours, PC test 2026-12-05 (commit 9a87520, tests/ingame.sh, tests/audit.sh, tests/evidence.sh) |
 | Blocks | Hardness, blast resistance and wool sounds | Same | breaks by hand as fast as white wool, PC test 2026-12-05 (commit 9a87520, tests/ingame.sh, tests/audit.sh, tests/evidence.sh) |
 | Blocks | Creative tab | Same | Elevators tab with all 16, screenshot creative_tab, PC test 2026-12-05 (commit 9a87520, tests/ingame.sh, tests/audit.sh, tests/evidence.sh) |
 | Blocks | A destroyed elevator drops itself | Same | PC test 2026-12-05 (commit 9a87520, tests/ingame.sh, tests/audit.sh, tests/evidence.sh) |
